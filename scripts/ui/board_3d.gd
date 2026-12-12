@@ -86,6 +86,7 @@ var margine_basso := 0.0
 var _tw: Tween
 var velocita := 1.0
 var _touches := {}
+var dita := ToccoMappa.new()   # gesti con le dita (il nome «tocco» è già del segnale)
 var _pinch := {}
 var _press := Vector2.ZERO
 var _moved := false
@@ -741,42 +742,21 @@ func _process(dt: float) -> void:
 
 
 func _gui_input(ev: InputEvent) -> void:
-	if ev is InputEventScreenTouch:
-		if ev.pressed:
-			_touches[ev.index] = ev.position
-			_press = ev.position
-			if _touches.size() == 1:
-				_moved = false
-			else:
-				_moved = true
-		else:
-			var tap: bool = _touches.size() == 1 and not _moved
-			_touches.erase(ev.index)
-			_pinch = {}
-			if tap:
-				_click(ev.position)
+	# dita (iPad): un dito sposta, due dita pizzicano, ruotano come le dita e, salendo o scendendo insieme,
+	# inclinano la vista; dopo un gesto a due dita il dito rimasto non sposta finché non si alzano tutte
+	var g := dita.evento(ev)
+	if not g.is_empty():
+		if g["clic"]:
+			_click(g["centro"])
+		if g["dita"] >= 2 or g["sposta"] != Vector2.ZERO:
+			dist = clampf(dist / g["zoom"], 1.8, 15.0)
+			yaw += g["ruota"]                                             # la mappa gira come le dita
+			pitch = clampf(pitch + g["inclina"] * 0.004, 0.35, 1.52)      # due dita che salgono: vista più radente
+			_pan(g["sposta"])
 		accept_event()
 		return
-	if ev is InputEventScreenDrag:
-		_touches[ev.index] = ev.position
-		if ev.position.distance_to(_press) > 12:
-			_moved = true
-		if _touches.size() == 1:
-			if _moved:
-				_pan(ev.relative)
-		elif _touches.size() >= 2:
-			var ks := _touches.keys()
-			var a: Vector2 = _touches[ks[0]]
-			var b: Vector2 = _touches[ks[1]]
-			var d := a.distance_to(b)
-			var ang := (b - a).angle()
-			var mid := (a + b) * 0.5
-			if not _pinch.is_empty():
-				dist = clampf(dist * _pinch["d"] / maxf(1.0, d), 1.8, 15.0)
-				yaw -= wrapf(ang - _pinch["ang"], -PI, PI)
-				pitch = clampf(pitch + (mid.y - _pinch["mid"].y) * 0.004, 0.35, 1.52)
-				_cam()
-			_pinch = {"d": d, "ang": ang, "mid": mid}
+	# eventi del mouse simulati dal tocco: il tocco è già gestito sopra
+	if ToccoMappa.mouse_finto(ev):
 		accept_event()
 		return
 	if ev is InputEventMagnifyGesture:
